@@ -738,7 +738,7 @@ for (const channel of Object.keys(PRODUCT)) {
 // silently shipping a build whose number says nothing about what is in it.
 // ---------------------------------------------------------------------------
 const UPSTREAM_BASE = "1.18.31"
-export const DUMONT_VERSION = "1.18.32-dumont.1"
+export const DUMONT_VERSION = "1.18.32-dumont.2"
 
 await patch("packages/desktop/package.json", [
   [`  "version": "${UPSTREAM_BASE}",`, `  "version": "${DUMONT_VERSION}",`],

@@ -1,6 +1,37 @@
 {
   "releases": [
     {
+      "tag": "1.18.32-dumont.2",
+      "name": "Dumont Code 1.18.32-dumont.2",
+      "highlights": [
+        {
+          "source": "desktop",
+          "items": [
+            {
+              "title": "Expired sign-in links no longer dead-end",
+              "description": "When a provider or MCP sign-in link expires, the callback page now says so plainly and offers a safe retry instead of failing silently. This was the most common cause of a stuck login."
+            },
+            {
+              "title": "Queue a follow-up while the agent works",
+              "description": "Send your next message while the current task is running. It queues and goes out in order instead of being lost or interrupting."
+            },
+            {
+              "title": "Review and commit from the session",
+              "description": "See the changed files, review the diff, and commit or merge without leaving the app."
+            },
+            {
+              "title": "Plan, then build",
+              "description": "A plan/build dock lets you work through a plan before the agent starts changing code."
+            },
+            {
+              "title": "The agent introduces itself as Dumont Code",
+              "description": "System prompts now name the agent Dumont Code, so it stops calling itself opencode in replies and auto-generated titles."
+            }
+          ]
+        }
+      ]
+    },
+    {
       "tag": "1.18.32-dumont.1",
       "name": "Dumont Code 1.18.32-dumont.1",
       "highlights": [
