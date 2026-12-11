@@ -207,6 +207,19 @@ the bare model name. It now prefixes Zen selections with `Zen `. Zen is the only
 provider worth labelling there, and not as a special case: it is a router, so
 every model name it offers collides with the direct provider's own name.
 
+### Ship progress bar
+
+While a `ship` MCP call (`proof.run`, `ship.staging`) is in course, the session
+view shows the same two-line bar as the TUI mod `ship-progress` in
+`DumontAI/dumont-code` (label with step, bar, percent, elapsed, ETA; a local 1 s
+clock between calls; "no answer from the broker" after 90 s; gone after 30 min).
+Files, all Dumont-only: `packages/app/src/dumont/ship-progress.ts` (pure logic, a
+copy of the mod's `lib.ts`: keep the two in step), `ship-progress-bar.tsx` (the
+component) and `ship-progress.test.ts`. The hook is two lines in
+`packages/app/src/pages/session/composer/session-composer-region.tsx` (the import
+and `<ShipProgressBar />` above the prompt). **They must survive upstream bumps**:
+after a bump check the hook is still there; the test fails if it is not.
+
 ## Bump against upstream
 
 ```bash
