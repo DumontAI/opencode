@@ -144,4 +144,12 @@ describe("hook", () => {
     expect(src).toMatch(/<ShipProgressBar\s*\/>/)
     expect(src).toContain('from "@/dumont/ship-progress-bar"')
   })
+
+  test("the bar sits above the todo dock, outside the lifted prompt block (which would pull it over the dock)", () => {
+    const src = readFileSync(new URL("../pages/session/composer/session-composer-region.tsx", import.meta.url), "utf8")
+    const bar = src.indexOf("<ShipProgressBar />")
+    expect(bar).toBeGreaterThan(src.indexOf("<Show when={controller.showComposer()}>"))
+    expect(bar).toBeLessThan(src.indexOf("<SessionTodoDock"))
+    expect(bar).toBeLessThan(src.indexOf("controller.lift()"))
+  })
 })

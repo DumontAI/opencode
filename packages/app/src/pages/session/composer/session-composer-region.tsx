@@ -62,6 +62,7 @@ export function SessionComposerRegion(props: {
         </Show>
 
         <Show when={controller.showComposer()}>
+          <ShipProgressBar />
           <Show when={controller.dock()}>
             <div
               classList={{
@@ -133,7 +134,6 @@ export function SessionComposerRegion(props: {
                 "margin-top": `${-controller.lift()}px`,
               }}
             >
-              <ShipProgressBar />
               <Show when={controller.planBuild()}>
                 <SessionPlanBuildDock
                   onBuild={controller.planBuild()!.onBuild}
