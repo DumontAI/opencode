@@ -70,11 +70,11 @@ function fixture() {
   return { home, cfg, bin }
 }
 
-test("startMobileBridge wires paths, launches once and logs to .mobile.log", () => {
+test("startMobileBridge wires paths, launches once and logs to .mobile.log", async () => {
   const { home, cfg, bin } = fixture()
   try {
     const launched: unknown[] = []
-    const d = startMobileBridge({
+    const d = await startMobileBridge({
       home,
       env: { PATH: bin },
       parentPid: 7,
@@ -88,26 +88,26 @@ test("startMobileBridge wires paths, launches once and logs to .mobile.log", () 
   }
 })
 
-test("startMobileBridge skips when the pid file points at a live bridge, and when opted out", () => {
+test("startMobileBridge skips when the pid file points at a live bridge, and when opted out", async () => {
   const { home, cfg, bin } = fixture()
   try {
     writeFileSync(join(cfg, ".mobile-bridge.pid"), "123\n")
     const launch = () => {
       throw new Error("must not launch")
     }
-    const running = startMobileBridge({ home, env: { PATH: "/usr/bin" }, isAlive: () => true, psArgs: () => "node x/bridge.mjs", launch })
+    const running = await startMobileBridge({ home, env: { PATH: "/usr/bin" }, isAlive: () => true, psArgs: () => "node x/bridge.mjs", launch })
     expect(running).toEqual({ action: "skip", reason: "already-running" })
-    const dead = startMobileBridge({ home, env: { PATH: bin }, isAlive: () => false, launch: () => {} })
+    const dead = await startMobileBridge({ home, env: { PATH: bin }, isAlive: () => false, launch: () => {} })
     expect(dead?.action).toBe("start")
-    expect(startMobileBridge({ home, env: { DUMONT_CODE_NO_MOBILE: "1" }, launch })).toEqual({ action: "skip", reason: "opted-out" })
+    expect(await startMobileBridge({ home, env: { DUMONT_CODE_NO_MOBILE: "1" }, launch })).toEqual({ action: "skip", reason: "opted-out" })
   } finally {
     rmSync(home, { recursive: true, force: true })
   }
 })
 
-test("startMobileBridge never throws", () => {
+test("startMobileBridge never rejects", async () => {
   const lines: string[] = []
-  const d = startMobileBridge({
+  const d = await startMobileBridge({
     home: "/nonexistent-home",
     logger: { log: (m) => lines.push(m) },
     fs: {
@@ -118,4 +118,31 @@ test("startMobileBridge never throws", () => {
   })
   expect(d).toBeNull()
   expect(lines).toEqual(["[dumont] could not start the mobile bridge"])
+})
+
+test("the bridge env drops ELECTRON_* in both runtimes", () => {
+  const env = { PATH: "/usr/bin", ELECTRON_RUN_AS_NODE: "1", ELECTRON_FOO: "x" }
+  for (const nodePath of ["/usr/bin/node", null]) {
+    const d = decideBridgeAutostart({ ...base, nodePath, env })
+    if (d.action !== "start") throw new Error("expected start")
+    expect(d.env.PATH).toBe("/usr/bin")
+    expect(Object.keys(d.env).filter((k) => k.startsWith("ELECTRON_"))).toEqual([])
+  }
+})
+
+test("a ps that rejects is treated as not running and the call resolves", async () => {
+  const { home, bin } = fixture()
+  try {
+    writeFileSync(join(home, ".config", "dumont-code", ".mobile-bridge.pid"), "123\n")
+    const d = await startMobileBridge({
+      home,
+      env: { PATH: bin },
+      isAlive: () => true,
+      psArgs: () => Promise.reject(new Error("timed out")),
+      launch: () => {},
+    })
+    expect(d?.action).toBe("start")
+  } finally {
+    rmSync(home, { recursive: true, force: true })
+  }
 })

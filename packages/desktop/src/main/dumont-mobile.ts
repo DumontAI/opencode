@@ -1,6 +1,7 @@
-import { spawn, execFileSync } from "node:child_process"
+import { execFile, spawn } from "node:child_process"
 import * as nodeFs from "node:fs"
 import { homedir } from "node:os"
+import { promisify } from "node:util"
 import { delimiter, join } from "node:path"
 import { DUMONT_CONFIG_DIR } from "./dumont-env"
 import { dumontInstalled } from "./dumont-password"
@@ -46,7 +47,10 @@ export function decideBridgeAutostart(input: BridgeInput): BridgeDecision {
     return { action: "skip", reason: "already-running" }
   }
   const env: Record<string, string> = {}
-  for (const [key, value] of Object.entries(input.env)) if (value !== undefined) env[key] = value
+  for (const [key, value] of Object.entries(input.env)) {
+    // ELECTRON_RUN_AS_NODE and friends would change how node / the engine behave.
+    if (value !== undefined && !key.startsWith("ELECTRON_")) env[key] = value
+  }
   env.DUMONT_CODE_CONFIG_DIR = input.configDir
   const tail = [input.bridgeFile, "--parent-pid", String(input.parentPid)]
   if (input.nodePath) return { action: "start", command: input.nodePath, args: tail, env, logFile: input.logFile }
@@ -82,18 +86,17 @@ export type StartDeps = {
   env?: Record<string, string | undefined>
   home?: string
   parentPid?: number
-  psArgs?: (pid: number) => string
+  psArgs?: (pid: number) => string | Promise<string>
   isAlive?: (pid: number) => boolean
   launch?: (decision: Extract<BridgeDecision, { action: "start" }>, fd: number) => void
   logger?: Logger
 }
 
-function defaultPsArgs(pid: number): string {
-  try {
-    return execFileSync("ps", ["-p", String(pid), "-o", "args="], { encoding: "utf8", timeout: 3000 }).trim()
-  } catch {
-    return ""
-  }
+const execFileAsync = promisify(execFile)
+
+async function defaultPsArgs(pid: number): Promise<string> {
+  const { stdout } = await execFileAsync("ps", ["-p", String(pid), "-o", "args="], { encoding: "utf8", timeout: 3000 })
+  return stdout.trim()
 }
 
 function defaultAlive(pid: number): boolean {
@@ -116,7 +119,7 @@ function defaultLaunch(decision: Extract<BridgeDecision, { action: "start" }>, f
 }
 
 /** Never throws: any failure is one log line. Returns the decision for tests and logs. */
-export function startMobileBridge(deps: StartDeps = {}): BridgeDecision | null {
+export async function startMobileBridge(deps: StartDeps = {}): Promise<BridgeDecision | null> {
   const logger = deps.logger
   try {
     const fs = deps.fs ?? nodeFs
@@ -131,7 +134,8 @@ export function startMobileBridge(deps: StartDeps = {}): BridgeDecision | null {
     if (fs.existsSync(pidFile)) {
       const pid = Number.parseInt(fs.readFileSync(pidFile, "utf8").split("\n")[0].trim(), 10)
       if (Number.isInteger(pid) && pid > 0 && (deps.isAlive ?? defaultAlive)(pid)) {
-        runningArgs = (deps.psArgs ?? defaultPsArgs)(pid)
+        // A failing or timed-out ps counts as "not running".
+        runningArgs = await Promise.resolve((deps.psArgs ?? defaultPsArgs)(pid)).catch(() => "")
       }
     }
 

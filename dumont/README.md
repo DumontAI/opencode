@@ -278,6 +278,12 @@ installed (`~/.config/dumont-code` exists):
   itself when the app exits. Nothing is reachable until the person exposes a
   session with `/mobile`.
 
+The bridge started by the app is bound to the app: it exits when the app quits.
+If a terminal session starts while it runs, the terminal reuses it, so quitting
+the app drops the terminal sessions from the phone too. `dumont-code mobile on`
+starts a standalone bridge that outlives both, so use that if you use both (two
+terminal sessions behave the same way).
+
 Opt out with `DUMONT_CODE_NO_MOBILE=1` in the app's environment. Not installed:
 stock behaviour, a random password and no bridge.
 

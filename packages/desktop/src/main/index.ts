@@ -412,7 +412,7 @@ const main = Effect.gen(function* () {
     )
 
     // Desktop-only users have no terminal shim to start the mobile bridge. Never throws.
-    startMobileBridge({ logger })
+    void startMobileBridge({ logger })
 
     logger.log("loading task finished")
   }).pipe(forwardInitializationFailure(serverReady), Effect.forkChild)
