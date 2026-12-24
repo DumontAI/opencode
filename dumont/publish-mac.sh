@@ -31,7 +31,19 @@ bun "$root/dumont/tools/check-changelog.ts"
 
 # Refuse to publish an app whose native modules are the wrong architecture.
 # Nothing else catches it: such a build signs, notarises and passes spctl.
-"$root/dumont/tools/check-native-archs.sh"
+# On a Mac, check again. Elsewhere (artefacts downloaded from the CI release
+# run), lipo and codesign do not exist: rely on build-mac.sh's record that its
+# checks passed, and refuse if any file differs from what it checked.
+checks="$dist/release-checks.txt"
+[ -f "$checks" ] || { echo "missing $checks: build with ./dumont/build-mac.sh (or the CI release workflow)" >&2; exit 1; }
+grep -qx "signed: yes" "$checks" || { echo "this build is not signed and notarised (DUMONT_UNSIGNED rehearsal); refusing to publish" >&2; exit 1; }
+if command -v lipo >/dev/null 2>&1; then
+  "$root/dumont/tools/check-native-archs.sh"
+fi
+if command -v shasum >/dev/null 2>&1; then sha=(shasum -a 256); else sha=(sha256sum); fi
+(cd "$dist" && grep -v '^signed: ' "$checks" | "${sha[@]}" -c --quiet -) || {
+  echo "artefacts differ from the ones build-mac.sh checked; refusing to publish" >&2; exit 1
+}
 
 artefacts=(
   "dumont-code-desktop-mac-arm64.dmg"
