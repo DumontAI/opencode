@@ -17,6 +17,8 @@ import { CHANNEL } from "./constants"
 import { registerIpcHandlers, sendDeepLinks, sendMenuCommand } from "./ipc"
 import { forwardInitializationFailure } from "./initialization"
 import { exportDebugLogs, initCrashReporter, initLogging, startNetLog, write as writeLog } from "./logging"
+import { startMobileBridge } from "./dumont-mobile"
+import { resolveServerPassword } from "./dumont-password"
 import { createMenu } from "./menu"
 import {
   finishFirstLaunchOnboarding,
@@ -376,7 +378,9 @@ const main = Effect.gen(function* () {
     })
     const hostname = "127.0.0.1"
     const url = `http://${hostname}:${port}`
-    const password = randomUUID()
+    // Shared with the Dumont Code mobile bridge when Dumont is installed (see
+    // dumont-password.ts); a per-launch random one otherwise, as upstream does.
+    const password = resolveServerPassword({ logger })
 
     logger.log("spawning sidecar", { url })
     const { listener, health } = yield* Effect.promise(() =>
@@ -406,6 +410,9 @@ const main = Effect.gen(function* () {
         }),
       ),
     )
+
+    // Desktop-only users have no terminal shim to start the mobile bridge. Never throws.
+    startMobileBridge({ logger })
 
     logger.log("loading task finished")
   }).pipe(forwardInitializationFailure(serverReady), Effect.forkChild)
