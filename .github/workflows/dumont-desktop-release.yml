@@ -1,0 +1,101 @@
+name: Dumont desktop release
+
+# Builds the Dumont Code macOS app (arm64 + x64) on a GitHub macOS runner, so a
+# release no longer depends on whoever has the signing keychain on their Mac.
+#
+#   - Pull requests into `dumont` that touch the desktop: an UNSIGNED rehearsal
+#     of the whole pipeline (no secrets, nothing publishable).
+#   - Tag `dumont-desktop-v<version>` pushed on `dumont`: signed with the
+#     Developer ID, notarised, stapled and verified. Secrets live in the
+#     `desktop-release` environment, which only accepts these tags.
+#
+# Publishing stays a separate, human step from Linux (it needs ssh to hel1):
+# `gh run download` the `dumont-desktop-mac` artefact into packages/desktop/dist
+# and run ./dumont/publish-mac.sh. See dumont/README.md, "Release".
+
+on:
+  push:
+    tags:
+      - "dumont-desktop-v*"
+  pull_request:
+    branches: [dumont]
+    paths:
+      - "dumont/**"
+      - "packages/desktop/**"
+      - ".github/workflows/dumont-desktop-release.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dumont-desktop-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    if: github.repository == 'DumontAI/opencode'
+    runs-on: macos-15
+    timeout-minutes: 120
+    environment: ${{ github.event_name == 'push' && 'desktop-release' || '' }}
+    env:
+      SIGNED: ${{ github.event_name == 'push' && '1' || '' }}
+      # The runner has 7 GB; node's default heap (~2 GB there) dies in the
+      # electron-vite bundle with "JavaScript heap out of memory".
+      NODE_OPTIONS: --max-old-space-size=5120
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+
+      - name: Tag must match the desktop version
+        if: env.SIGNED == '1'
+        run: |
+          want="dumont-desktop-v$(node -p "require('./packages/desktop/package.json').version")"
+          [ "$GITHUB_REF_NAME" = "$want" ] || { echo "tag $GITHUB_REF_NAME does not match package.json ($want)"; exit 1; }
+          # The checkout is shallow, so ask GitHub instead of walking history.
+          st=$(gh api "repos/$GITHUB_REPOSITORY/compare/dumont...$GITHUB_SHA" --jq .status)
+          case "$st" in identical|behind) ;; *) echo "tag commit is not on the dumont branch (compare: $st)"; exit 1;; esac
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - uses: ./.github/actions/setup-bun
+
+      - name: Build, sign, notarise (arm64 + x64)
+        env:
+          # Secrets only in this step's environment, never in GITHUB_ENV.
+          P12_BASE64: ${{ env.SIGNED == '1' && secrets.DEVELOPER_ID_P12_BASE64 || '' }}
+          P12_PASSWORD: ${{ env.SIGNED == '1' && secrets.DEVELOPER_ID_P12_PASSWORD || '' }}
+          P8_BASE64: ${{ env.SIGNED == '1' && secrets.APPLE_API_KEY_P8_BASE64 || '' }}
+          KEY_ID: ${{ env.SIGNED == '1' && secrets.APPLE_API_KEY_ID || '' }}
+          ISSUER: ${{ env.SIGNED == '1' && secrets.APPLE_API_ISSUER || '' }}
+        run: |
+          if [ "$SIGNED" = "1" ]; then
+            for v in P12_BASE64 P12_PASSWORD P8_BASE64 KEY_ID ISSUER; do
+              [ -n "${!v}" ] || { echo "missing secret for $v in the desktop-release environment"; exit 1; }
+            done
+            key="$RUNNER_TEMP/AuthKey_$KEY_ID.p8"
+            (umask 077; printf %s "$P8_BASE64" | base64 --decode >"$key")
+            # electron-builder imports CSC_LINK into a throwaway keychain of its own.
+            export CSC_LINK="$P12_BASE64" CSC_KEY_PASSWORD="$P12_PASSWORD"
+            export APPLE_API_KEY="$key" APPLE_API_KEY_ID="$KEY_ID" APPLE_API_ISSUER="$ISSUER"
+          else
+            export DUMONT_UNSIGNED=1
+          fi
+          unset P12_BASE64 P12_PASSWORD P8_BASE64
+          ./dumont/build-mac.sh --arm64 --x64
+
+      - name: Changelog the app will accept
+        run: bun dumont/tools/check-changelog.ts
+
+      - name: Remove signing material
+        if: always()
+        run: rm -f "$RUNNER_TEMP"/AuthKey_*.p8
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: dumont-desktop-mac
+          retention-days: ${{ env.SIGNED == '1' && 30 || 3 }}
+          if-no-files-found: error
+          path: |
+            packages/desktop/dist/dumont-code-desktop-mac-*.dmg
+            packages/desktop/dist/dumont-code-desktop-mac-*.zip
+            packages/desktop/dist/latest-mac.yml
+            packages/desktop/dist/release-checks.txt

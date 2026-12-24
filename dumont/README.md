@@ -87,7 +87,56 @@ would upgrade **that CLI**, not this app: the desktop bundle is replaced only by
 electron-updater, which reads `app-update.yml`. Worth re-checking after any
 upstream merge that adds an upgrade affordance to the desktop UI.
 
+## Release
+
+Releases are built by GitHub Actions, not on someone's Mac
+(`.github/workflows/dumont-desktop-release.yml`, macOS runner, free on this
+public repo):
+
+1. Bump `packages/desktop/package.json` and add the entry to
+   `dumont/changelog.json` in a PR into `dumont`. Every PR touching the desktop
+   or `dumont/` runs an **unsigned rehearsal** of the full arm64 + x64 build, so
+   a broken pipeline shows up before the release, not during it.
+2. After merging, tag the merge commit and push the tag:
+
+   ```bash
+   v=$(node -p "require('./packages/desktop/package.json').version")
+   git tag "dumont-desktop-v$v" origin/dumont && git push origin "dumont-desktop-v$v"
+   ```
+
+   The run refuses a tag that does not match the version or is not on `dumont`,
+   then builds, signs, notarises and runs the checks in `build-mac.sh`
+   (`codesign --verify --deep --strict` and `spctl` per app, `stapler validate`
+   per DMG, native module archs). `dist/release-checks.txt` records that they
+   passed and the sha256 of every artefact.
+3. Publish from any machine with ssh to hel1 (Linux is fine):
+
+   ```bash
+   rm -rf packages/desktop/dist && mkdir -p packages/desktop/dist
+   gh run download <run-id> -R DumontAI/opencode -n dumont-desktop-mac -D packages/desktop/dist
+   ./dumont/publish-mac.sh
+   ```
+
+   Without `lipo` (not a Mac) `publish-mac.sh` trusts `release-checks.txt`
+   instead of re-checking the archs, and refuses if it says `signed: no` or if
+   any file's sha256 differs from what the build checked.
+
+Signing secrets live in the `desktop-release` environment of this repo, which
+only deploys to `dumont-desktop-v*` tags: `DEVELOPER_ID_P12_BASE64` and
+`DEVELOPER_ID_P12_PASSWORD` (the Developer ID Application G2 identity) and
+`APPLE_API_KEY_P8_BASE64`, `APPLE_API_KEY_ID`, `APPLE_API_ISSUER` (an App Store
+Connect API key of the team, used by notarytool). The identity's private key is
+in the Dumont org vault, item `desktop developer id key`; the certificate is
+public (App Store Connect API, `GET /v1/certificates`), so the p12 is rebuilt
+from the two with the `openssl pkcs12 -export -legacy -macalg sha1` recipe below
+(check the public keys match first). Only the Account Holder can create a
+Developer ID certificate, so rotating it means the Account Holder makes a new
+one and the secrets are replaced.
+
 ## Build
+
+Normally CI does this (see Release). By hand, on a Mac with the identity in a
+keychain:
 
 ```bash
 bun install                            # repo root, bun workspace
@@ -267,7 +316,9 @@ build dead with an error that does not point at the fix:
    `https://www.apple.com/certificateauthority/DeveloperIDG2CA.cer`.
 4. Do **not** build a release with `NO_CODESIGN=1` or
    `CSC_IDENTITY_AUTO_DISCOVERY=false`. That path strips `hardenedRuntime` and
-   the entitlements, and notarisation rejects it.
+   the entitlements, and notarisation rejects it. `DUMONT_UNSIGNED=1` (what the
+   PR rehearsal uses) sets exactly that, which is why `publish-mac.sh` refuses
+   its output.
 5. Never `pkill -f "Dumont Code"` while notarising: it matches the `notarytool`
    process by its file argument and kills the submission.
 6. Do not inspect `dist/` while a build is running. electron-builder deletes and
