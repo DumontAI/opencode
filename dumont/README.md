@@ -125,8 +125,11 @@ Signing secrets live in the `desktop-release` environment of this repo, which
 only deploys to `dumont-desktop-v*` tags: `DEVELOPER_ID_P12_BASE64` and
 `DEVELOPER_ID_P12_PASSWORD` (the Developer ID Application G2 identity) and
 `APPLE_API_KEY_P8_BASE64`, `APPLE_API_KEY_ID`, `APPLE_API_ISSUER` (an App Store
-Connect API key of the team, used by notarytool). Copies are in the Dumont org
-vault, item `desktop: developer id`. Only the Account Holder can create a
+Connect API key of the team, used by notarytool). The identity's private key is
+in the Dumont org vault, item `desktop developer id key`; the certificate is
+public (App Store Connect API, `GET /v1/certificates`), so the p12 is rebuilt
+from the two with the `openssl pkcs12 -export -legacy -macalg sha1` recipe below
+(check the public keys match first). Only the Account Holder can create a
 Developer ID certificate, so rotating it means the Account Holder makes a new
 one and the secrets are replaced.
 
