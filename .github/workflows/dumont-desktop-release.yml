@@ -39,6 +39,9 @@ jobs:
     environment: ${{ github.event_name == 'push' && 'desktop-release' || '' }}
     env:
       SIGNED: ${{ github.event_name == 'push' && '1' || '' }}
+      # The runner has 7 GB; node's default heap (~2 GB there) dies in the
+      # electron-vite bundle with "JavaScript heap out of memory".
+      NODE_OPTIONS: --max-old-space-size=5120
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
 
