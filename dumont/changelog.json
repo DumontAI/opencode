@@ -1,6 +1,25 @@
 {
   "releases": [
     {
+      "tag": "1.18.32-dumont.3",
+      "name": "Dumont Code 1.18.32-dumont.3",
+      "highlights": [
+        {
+          "source": "desktop",
+          "items": [
+            {
+              "title": "Reach desktop sessions from the Dumont Code phone app",
+              "description": "Sessions open in the desktop app can now be reached from the Dumont Code phone app (/mobile). The app shares its server password with the phone bridge and starts the bridge for you; set DUMONT_CODE_NO_MOBILE=1 to opt out."
+            },
+            {
+              "title": "Ship progress bar",
+              "description": "While a ship call is running, the session shows a progress bar with the step, percent, elapsed time and ETA, the same as in the terminal."
+            }
+          ]
+        }
+      ]
+    },
+    {
       "tag": "1.18.32-dumont.2",
       "name": "Dumont Code 1.18.32-dumont.2",
       "highlights": [

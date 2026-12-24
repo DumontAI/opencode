@@ -256,6 +256,31 @@ the bare model name. It now prefixes Zen selections with `Zen `. Zen is the only
 provider worth labelling there, and not as a special case: it is a router, so
 every model name it offers collides with the direct provider's own name.
 
+### Mobile
+
+Sessions open in the desktop app are reachable from the Dumont Code phone app
+(`/mobile`), the same as terminal sessions. Two pieces, both only when Dumont is
+installed (`~/.config/dumont-code` exists):
+
+- **Server password** (`packages/desktop/src/main/dumont-password.ts`). The mobile
+  bridge talks to each engine with the password in
+  `~/.config/dumont/opencode-server-password`; the desktop used a fresh random one
+  per launch, so the bridge got 401. It now mirrors `dumont_ensure_server_password`
+  in `bin/dumont-code`: `OPENCODE_SERVER_PASSWORD` if set, else the first line of
+  that file, else generate 64 hex chars and write it (dir 0700, file 0600, `wx`
+  so a racing writer is never clobbered). Any failure falls back to a per-launch
+  random password and logs one line; the value is never logged.
+- **Bridge autostart** (`dumont-mobile.ts`). After the sidecar is healthy the app
+  starts `~/.config/dumont-code/mobile/bridge.mjs --parent-pid <app pid>` detached,
+  with `node` from the probed shell PATH (else the Dumont engine with
+  `BUN_BE_BUN=1`), logging to `~/.config/dumont-code/.mobile.log`. It is skipped
+  when `.mobile-bridge.pid` points at a live `bridge.mjs`. The bridge stops by
+  itself when the app exits. Nothing is reachable until the person exposes a
+  session with `/mobile`.
+
+Opt out with `DUMONT_CODE_NO_MOBILE=1` in the app's environment. Not installed:
+stock behaviour, a random password and no bridge.
+
 ### Ship progress bar
 
 While a `ship` MCP call (`proof.run`, `ship.staging`) is in course, the session
