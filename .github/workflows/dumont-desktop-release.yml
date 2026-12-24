@@ -50,38 +50,36 @@ jobs:
         run: |
           want="dumont-desktop-v$(node -p "require('./packages/desktop/package.json').version")"
           [ "$GITHUB_REF_NAME" = "$want" ] || { echo "tag $GITHUB_REF_NAME does not match package.json ($want)"; exit 1; }
-          git fetch --no-tags origin dumont
-          git merge-base --is-ancestor "$GITHUB_SHA" origin/dumont || { echo "tag is not on the dumont branch"; exit 1; }
+          # The checkout is shallow, so ask GitHub instead of walking history.
+          st=$(gh api "repos/$GITHUB_REPOSITORY/compare/dumont...$GITHUB_SHA" --jq .status)
+          case "$st" in identical|behind) ;; *) echo "tag commit is not on the dumont branch (compare: $st)"; exit 1;; esac
+        env:
+          GH_TOKEN: ${{ github.token }}
 
       - uses: ./.github/actions/setup-bun
 
-      - name: Signing material
-        if: env.SIGNED == '1'
-        env:
-          P12_BASE64: ${{ secrets.DEVELOPER_ID_P12_BASE64 }}
-          P12_PASSWORD: ${{ secrets.DEVELOPER_ID_P12_PASSWORD }}
-          P8_BASE64: ${{ secrets.APPLE_API_KEY_P8_BASE64 }}
-          KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
-          ISSUER: ${{ secrets.APPLE_API_ISSUER }}
-        run: |
-          for v in P12_BASE64 P12_PASSWORD P8_BASE64 KEY_ID ISSUER; do
-            [ -n "${!v}" ] || { echo "missing secret for $v in the desktop-release environment"; exit 1; }
-          done
-          umask 077
-          key="$RUNNER_TEMP/AuthKey_$KEY_ID.p8"
-          printf %s "$P8_BASE64" | base64 --decode >"$key"
-          # electron-builder imports CSC_LINK into a throwaway keychain of its own.
-          {
-            echo "CSC_LINK=$P12_BASE64"
-            echo "CSC_KEY_PASSWORD=$P12_PASSWORD"
-            echo "APPLE_API_KEY=$key"
-            echo "APPLE_API_KEY_ID=$KEY_ID"
-            echo "APPLE_API_ISSUER=$ISSUER"
-          } >>"$GITHUB_ENV"
-
       - name: Build, sign, notarise (arm64 + x64)
+        env:
+          # Secrets only in this step's environment, never in GITHUB_ENV.
+          P12_BASE64: ${{ env.SIGNED == '1' && secrets.DEVELOPER_ID_P12_BASE64 || '' }}
+          P12_PASSWORD: ${{ env.SIGNED == '1' && secrets.DEVELOPER_ID_P12_PASSWORD || '' }}
+          P8_BASE64: ${{ env.SIGNED == '1' && secrets.APPLE_API_KEY_P8_BASE64 || '' }}
+          KEY_ID: ${{ env.SIGNED == '1' && secrets.APPLE_API_KEY_ID || '' }}
+          ISSUER: ${{ env.SIGNED == '1' && secrets.APPLE_API_ISSUER || '' }}
         run: |
-          [ "$SIGNED" = "1" ] || export DUMONT_UNSIGNED=1
+          if [ "$SIGNED" = "1" ]; then
+            for v in P12_BASE64 P12_PASSWORD P8_BASE64 KEY_ID ISSUER; do
+              [ -n "${!v}" ] || { echo "missing secret for $v in the desktop-release environment"; exit 1; }
+            done
+            key="$RUNNER_TEMP/AuthKey_$KEY_ID.p8"
+            (umask 077; printf %s "$P8_BASE64" | base64 --decode >"$key")
+            # electron-builder imports CSC_LINK into a throwaway keychain of its own.
+            export CSC_LINK="$P12_BASE64" CSC_KEY_PASSWORD="$P12_PASSWORD"
+            export APPLE_API_KEY="$key" APPLE_API_KEY_ID="$KEY_ID" APPLE_API_ISSUER="$ISSUER"
+          else
+            export DUMONT_UNSIGNED=1
+          fi
+          unset P12_BASE64 P12_PASSWORD P8_BASE64
           ./dumont/build-mac.sh --arm64 --x64
 
       - name: Changelog the app will accept

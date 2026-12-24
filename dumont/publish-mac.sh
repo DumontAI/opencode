@@ -29,6 +29,17 @@ echo "==> publishing Dumont Code $version"
 # Refuse to publish a changelog the app would silently discard.
 bun "$root/dumont/tools/check-changelog.ts"
 
+artefacts=(
+  "dumont-code-desktop-mac-arm64.dmg"
+  "dumont-code-desktop-mac-arm64.zip"
+  "dumont-code-desktop-mac-x64.dmg"
+  "dumont-code-desktop-mac-x64.zip"
+  "latest-mac.yml"
+)
+for f in "${artefacts[@]}"; do
+  [ -f "$dist/$f" ] || { echo "missing artefact: $dist/$f" >&2; exit 1; }
+done
+
 # Refuse to publish an app whose native modules are the wrong architecture.
 # Nothing else catches it: such a build signs, notarises and passes spctl.
 # On a Mac, check again. Elsewhere (artefacts downloaded from the CI release
@@ -41,20 +52,12 @@ if command -v lipo >/dev/null 2>&1; then
   "$root/dumont/tools/check-native-archs.sh"
 fi
 if command -v shasum >/dev/null 2>&1; then sha=(shasum -a 256); else sha=(sha256sum); fi
-(cd "$dist" && grep -v '^signed: ' "$checks" | "${sha[@]}" -c --quiet -) || {
+for f in "${artefacts[@]}"; do
+  grep -q "  $f\$" "$checks" || { echo "$checks does not cover $f; refusing to publish" >&2; exit 1; }
+done
+(cd "$dist" && grep -v '^signed: ' "$checks" | "${sha[@]}" -c --status -) || {
   echo "artefacts differ from the ones build-mac.sh checked; refusing to publish" >&2; exit 1
 }
-
-artefacts=(
-  "dumont-code-desktop-mac-arm64.dmg"
-  "dumont-code-desktop-mac-arm64.zip"
-  "dumont-code-desktop-mac-x64.dmg"
-  "dumont-code-desktop-mac-x64.zip"
-  "latest-mac.yml"
-)
-for f in "${artefacts[@]}"; do
-  [ -f "$dist/$f" ] || { echo "missing artefact: $dist/$f" >&2; exit 1; }
-done
 
 # latest-mac.yml must describe BOTH arches. electron-builder regenerates it per
 # run, so if the two arches were built in separate invocations the file only
